@@ -1,18 +1,44 @@
 using BepInEx;
 using UnityEngine;
-using Hazel;
-using AmongUs.Data;
+using System.IO;
 using System.Linq;
 
-[BepInPlugin("com.yourname.cosmeticmenu", "Cosmetic Menu Mod", "1.0.0")]
+[BepInPlugin("com.yourname.cosmeticmenu", "Advanced Cosmetic Menu", "1.1.0")]
 public class CosmeticMenuMod : BaseUnityPlugin
 {
     private bool showMenu = false;
 
+    enum MenuTab
+    {
+        Cosmetics,
+        CosmeticDrawer,
+        Import,
+        Settings
+    }
+
+    MenuTab currentTab = MenuTab.Cosmetics;
+
+    Vector2 scrollPos;
+
+    Texture2D customHat;
+    Color drawColor = Color.red;
+
+    int brushSize = 1;
+
+    void Start()
+    {
+        customHat = new Texture2D(32, 32);
+
+        for (int x = 0; x < 32; x++)
+        for (int y = 0; y < 32; y++)
+            customHat.SetPixel(x, y, Color.clear);
+
+        customHat.Apply();
+    }
+
     void Update()
     {
-        // Open menu met F1
-        if (Input.GetKeyDown(KeyCode.Delete))
+        if (Input.GetKeyDown(KeyCode.Insert))
         {
             showMenu = !showMenu;
         }
@@ -22,24 +48,137 @@ public class CosmeticMenuMod : BaseUnityPlugin
     {
         if (!showMenu) return;
 
-        GUILayout.BeginArea(new Rect(20,20,250,400), "Cosmetic Menu", GUI.skin.window);
+        GUILayout.BeginArea(new Rect(20,20,420,500), "Among Us Mod Menu", GUI.skin.window);
+
+        DrawTabs();
+
+        GUILayout.Space(10);
+
+        switch (currentTab)
+        {
+            case MenuTab.Cosmetics:
+                DrawCosmeticsTab();
+                break;
+
+            case MenuTab.CosmeticDrawer:
+                DrawDrawerTab();
+                break;
+
+            case MenuTab.Import:
+                DrawImportTab();
+                break;
+
+            case MenuTab.Settings:
+                DrawSettingsTab();
+                break;
+        }
+
+        GUILayout.EndArea();
+    }
+
+    void DrawTabs()
+    {
+        GUILayout.BeginHorizontal();
+
+        if (GUILayout.Button("Cosmetics")) currentTab = MenuTab.Cosmetics;
+        if (GUILayout.Button("CosmeticDrawer")) currentTab = MenuTab.CosmeticDrawer;
+        if (GUILayout.Button("Import PNG")) currentTab = MenuTab.Import;
+        if (GUILayout.Button("Settings")) currentTab = MenuTab.Settings;
+
+        GUILayout.EndHorizontal();
+    }
+
+    void DrawCosmeticsTab()
+    {
+        GUILayout.Label("All Hats");
+
+        scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(300));
+
+        var hats = DestroyableSingleton<HatManager>.Instance.AllHats;
+
+        foreach (var hat in hats)
+        {
+            if (GUILayout.Button(hat.name))
+            {
+                PlayerControl.LocalPlayer.RpcSetHat(hat.ProductId);
+            }
+        }
+
+        GUILayout.EndScrollView();
+    }
+
+    void DrawDrawerTab()
+    {
+        GUILayout.Label("Pixel Cosmetic Editor");
+
+        GUILayout.Label("Preview:");
+        GUILayout.Label(customHat);
+
+        GUILayout.Space(10);
+
+        GUILayout.Label("Brush Size");
+
+        brushSize = (int)GUILayout.HorizontalSlider(brushSize,1,5);
+
+        GUILayout.Label("Color");
+
+        DrawColorSelector();
+
+        if (GUILayout.Button("Clear"))
+        {
+            ClearTexture();
+        }
+
+        if (GUILayout.Button("Use As Hat"))
+        {
+            ApplyCustomHat();
+        }
+    }
+
+    void DrawColorSelector()
+    {
+        GUILayout.BeginHorizontal();
+
+        if (GUILayout.Button("Red")) drawColor = Color.red;
+        if (GUILayout.Button("Blue")) drawColor = Color.blue;
+        if (GUILayout.Button("Green")) drawColor = Color.green;
+        if (GUILayout.Button("Black")) drawColor = Color.black;
+
+        GUILayout.EndHorizontal();
+    }
+
+    void DrawImportTab()
+    {
+        GUILayout.Label("Import PNG cosmetic");
+
+        if (GUILayout.Button("Load cosmetic.png"))
+        {
+            string path = Path.Combine(Paths.PluginPath,"cosmetic.png");
+
+            if (File.Exists(path))
+            {
+                byte[] data = File.ReadAllBytes(path);
+
+                Texture2D tex = new Texture2D(2,2);
+                tex.LoadImage(data);
+
+                customHat = tex;
+            }
+        }
+
+        GUILayout.Label("Place PNG in BepInEx/plugins/cosmetic.png");
+    }
+
+    void DrawSettingsTab()
+    {
+        GUILayout.Label("Settings");
+
+        GUILayout.Label("Toggle menu key: INSERT");
 
         if (GUILayout.Button("Unlock All Cosmetics"))
         {
             UnlockAll();
         }
-
-        if (GUILayout.Button("Random Hat"))
-        {
-            RandomHat();
-        }
-
-        if (GUILayout.Button("Random Skin"))
-        {
-            RandomSkin();
-        }
-
-        GUILayout.EndArea();
     }
 
     void UnlockAll()
@@ -47,38 +186,22 @@ public class CosmeticMenuMod : BaseUnityPlugin
         var player = PlayerControl.LocalPlayer;
 
         foreach (var hat in DestroyableSingleton<HatManager>.Instance.AllHats)
-        {
             player.Data.DefaultOutfit.HatId = hat.ProductId;
-        }
-
-        foreach (var skin in DestroyableSingleton<HatManager>.Instance.AllSkins)
-        {
-            player.Data.DefaultOutfit.SkinId = skin.ProductId;
-        }
-
-        foreach (var visor in DestroyableSingleton<HatManager>.Instance.AllVisors)
-        {
-            player.Data.DefaultOutfit.VisorId = visor.ProductId;
-        }
 
         player.RpcSetHat(player.Data.DefaultOutfit.HatId);
-        player.RpcSetSkin(player.Data.DefaultOutfit.SkinId);
-        player.RpcSetVisor(player.Data.DefaultOutfit.VisorId);
     }
 
-    void RandomHat()
+    void ClearTexture()
     {
-        var hats = DestroyableSingleton<HatManager>.Instance.AllHats.ToArray();
-        var hat = hats[Random.Range(0, hats.Length)];
+        for (int x = 0; x < customHat.width; x++)
+        for (int y = 0; y < customHat.height; y++)
+            customHat.SetPixel(x,y,Color.clear);
 
-        PlayerControl.LocalPlayer.RpcSetHat(hat.ProductId);
+        customHat.Apply();
     }
 
-    void RandomSkin()
+    void ApplyCustomHat()
     {
-        var skins = DestroyableSingleton<HatManager>.Instance.AllSkins.ToArray();
-        var skin = skins[Random.Range(0, skins.Length)];
-
-        PlayerControl.LocalPlayer.RpcSetSkin(skin.ProductId);
+        Logger.LogInfo("Custom hat applied (visual preview only)");
     }
 }
