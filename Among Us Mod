@@ -1,0 +1,84 @@
+using BepInEx;
+using UnityEngine;
+using Hazel;
+using AmongUs.Data;
+using System.Linq;
+
+[BepInPlugin("com.yourname.cosmeticmenu", "Cosmetic Menu Mod", "1.0.0")]
+public class CosmeticMenuMod : BaseUnityPlugin
+{
+    private bool showMenu = false;
+
+    void Update()
+    {
+        // Open menu met F1
+        if (Input.GetKeyDown(KeyCode.Delete))
+        {
+            showMenu = !showMenu;
+        }
+    }
+
+    void OnGUI()
+    {
+        if (!showMenu) return;
+
+        GUILayout.BeginArea(new Rect(20,20,250,400), "Cosmetic Menu", GUI.skin.window);
+
+        if (GUILayout.Button("Unlock All Cosmetics"))
+        {
+            UnlockAll();
+        }
+
+        if (GUILayout.Button("Random Hat"))
+        {
+            RandomHat();
+        }
+
+        if (GUILayout.Button("Random Skin"))
+        {
+            RandomSkin();
+        }
+
+        GUILayout.EndArea();
+    }
+
+    void UnlockAll()
+    {
+        var player = PlayerControl.LocalPlayer;
+
+        foreach (var hat in DestroyableSingleton<HatManager>.Instance.AllHats)
+        {
+            player.Data.DefaultOutfit.HatId = hat.ProductId;
+        }
+
+        foreach (var skin in DestroyableSingleton<HatManager>.Instance.AllSkins)
+        {
+            player.Data.DefaultOutfit.SkinId = skin.ProductId;
+        }
+
+        foreach (var visor in DestroyableSingleton<HatManager>.Instance.AllVisors)
+        {
+            player.Data.DefaultOutfit.VisorId = visor.ProductId;
+        }
+
+        player.RpcSetHat(player.Data.DefaultOutfit.HatId);
+        player.RpcSetSkin(player.Data.DefaultOutfit.SkinId);
+        player.RpcSetVisor(player.Data.DefaultOutfit.VisorId);
+    }
+
+    void RandomHat()
+    {
+        var hats = DestroyableSingleton<HatManager>.Instance.AllHats.ToArray();
+        var hat = hats[Random.Range(0, hats.Length)];
+
+        PlayerControl.LocalPlayer.RpcSetHat(hat.ProductId);
+    }
+
+    void RandomSkin()
+    {
+        var skins = DestroyableSingleton<HatManager>.Instance.AllSkins.ToArray();
+        var skin = skins[Random.Range(0, skins.Length)];
+
+        PlayerControl.LocalPlayer.RpcSetSkin(skin.ProductId);
+    }
+}
